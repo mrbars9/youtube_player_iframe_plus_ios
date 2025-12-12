@@ -47,14 +47,16 @@ class RawYoutubePlayer extends StatefulWidget {
   _MobileYoutubePlayerState createState() => _MobileYoutubePlayerState();
 }
 
-class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
-    with WidgetsBindingObserver {
+class _MobileYoutubePlayerState extends State<RawYoutubePlayer> with WidgetsBindingObserver {
   late final YoutubePlayerController controller;
-  late final Completer<InAppWebViewController> _webController;
+  late Completer<InAppWebViewController> _webController;
   PlayerState? _cachedPlayerState;
   bool _isPlayerReady = false;
   bool _onLoadStopCalled = false;
   late YoutubePlayerValue _value;
+
+  // Her instance için benzersiz key - recreating_view hatasını önler
+  late final Key _webViewKey = UniqueKey();
 
   @override
   void initState() {
@@ -69,8 +71,7 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
-        if (_cachedPlayerState != null &&
-            _cachedPlayerState == PlayerState.playing) {
+        if (_cachedPlayerState != null && _cachedPlayerState == PlayerState.playing) {
           controller.play();
         }
         break;
@@ -87,10 +88,10 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
   @override
   Widget build(BuildContext context) {
     return InAppWebView(
-      key: ValueKey(controller.hashCode),
+      key: _webViewKey,
       initialData: InAppWebViewInitialData(
         data: player,
-        baseUrl:  WebUri.uri(_baseUrl),
+        baseUrl: WebUri.uri(_baseUrl),
         encoding: 'utf-8',
         mimeType: 'text/html',
       ),
@@ -140,14 +141,19 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // WebView'ı düzgün temizle - recreating_view hatasını önler
+    if (_webController.isCompleted) {
+      _webController.future.then((webController) {
+        webController.stopLoading();
+        webController.loadUrl(urlRequest: URLRequest(url: WebUri('about:blank')));
+      }).catchError((_) {});
+    }
     super.dispose();
   }
 
   Uri get _baseUrl {
     return Uri.parse(
-      controller.params.privacyEnhanced
-          ? 'https://www.youtube-nocookie.com'
-          : 'https://www.youtube.com',
+      controller.params.privacyEnhanced ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com',
     );
   }
 
@@ -249,8 +255,8 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
       ..addJavaScriptHandler(
         handlerName: 'VideoTime',
         callback: (args) {
-          final position = args.first * 1000;
-          final num buffered = args.last;
+          final position = (args.first ?? 0) * 1000;
+          final num buffered = args.last ?? 0;
           _value = _value.copyWith(
             position: Duration(milliseconds: position.floor()),
             buffered: buffered.toDouble(),
