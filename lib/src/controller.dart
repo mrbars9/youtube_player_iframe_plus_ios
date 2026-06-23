@@ -21,10 +21,7 @@ import 'player_value.dart';
 /// After [YoutubePlayerController.close] all further calls are ignored.
 class YoutubePlayerController {
   /// Creates [YoutubePlayerController].
-  YoutubePlayerController({
-    required this.initialVideoId,
-    this.params = const YoutubePlayerParams(),
-  }) {
+  YoutubePlayerController({required this.initialVideoId, this.params = const YoutubePlayerParams()}) {
     invokeJavascript = (_) async {};
   }
 
@@ -45,8 +42,7 @@ class YoutubePlayerController {
   /// Called when player exits fullscreen.
   VoidCallback? onExitFullscreen;
 
-  final StreamController<YoutubePlayerValue> _controller =
-      StreamController.broadcast();
+  final StreamController<YoutubePlayerValue> _controller = StreamController.broadcast();
 
   YoutubePlayerValue _value = YoutubePlayerValue();
 
@@ -132,14 +128,18 @@ class YoutubePlayerController {
   ///
   /// [startAt] & [endAt] parameter accepts a [Duration].
   /// If specified, then the video will (start from the closest keyframe to the specified time / end at the specified time).
-  void load(String videoId,
-      {Duration startAt = Duration.zero, Duration? endAt}) {
+  void load(String videoId, {Duration startAt = Duration.zero, Duration? endAt}) {
     var loadParams = 'videoId:"$videoId",startSeconds:${startAt.inSeconds}';
     if (endAt != null && endAt > startAt) {
       loadParams += ',endSeconds:${endAt.inSeconds}';
     }
     _updateId(videoId);
-    if (_value.hasError) {
+    // `_updateId` cleared-error değerini broadcast stream'e iter ama `_value`
+    // alanı ASENKRON güncellenir → burada `_value.hasError` BAYAT değeri (önceki
+    // cold-start 150) görür ve yanlışlıkla pause() çağırıp loadById'i hiç
+    // çalıştırmazdı (advance/tap sonrası yeni yayın yüklenmiyordu). Geçerliliğe
+    // doğrudan yeni videoId'den bak. (Android fork ile birebir aynı fix.)
+    if (videoId.length != 11) {
       pause();
     } else {
       invokeJavascript('loadById({$loadParams})');
@@ -154,8 +154,7 @@ class YoutubePlayerController {
   ///
   /// [startAt] & [endAt] parameter accepts a [Duration].
   /// If specified, then the video will (start from the closest keyframe to the specified time / end at the specified time).
-  void cue(String videoId,
-      {Duration startAt = Duration.zero, Duration? endAt}) {
+  void cue(String videoId, {Duration startAt = Duration.zero, Duration? endAt}) {
     var cueParams = 'videoId:"$videoId",startSeconds:${startAt.inSeconds}';
     if (endAt != null && endAt > startAt) {
       cueParams += ',endSeconds:${endAt.inSeconds}';
@@ -177,14 +176,8 @@ class YoutubePlayerController {
   /// [index] specifies the index of the first video in the list that will play.
   /// The parameter uses a zero-based index, and the default parameter value is 0,
   /// so the default behavior is to load and play the first video in the list.
-  void loadPlaylist(
-    String list, {
-    String listType = PlaylistType.playlist,
-    int startAt = 0,
-    int index = 0,
-  }) {
-    var loadParams =
-        'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
+  void loadPlaylist(String list, {String listType = PlaylistType.playlist, int startAt = 0, int index = 0}) {
+    var loadParams = 'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
     invokeJavascript('loadPlaylist({$loadParams})');
   }
 
@@ -198,14 +191,8 @@ class YoutubePlayerController {
   /// [index] specifies the index of the first video in the list that will play.
   /// The parameter uses a zero-based index, and the default parameter value is 0,
   /// so the default behavior is to load and play the first video in the list.
-  void cuePlaylist(
-    String list, {
-    String listType = PlaylistType.playlist,
-    int startAt = 0,
-    int index = 0,
-  }) {
-    var cueParams =
-        'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
+  void cuePlaylist(String list, {String listType = PlaylistType.playlist, int startAt = 0, int index = 0}) {
+    var cueParams = 'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
     invokeJavascript('cuePlaylist({$cueParams})');
   }
 
@@ -225,9 +212,10 @@ class YoutubePlayerController {
 
   /// Sets the volume of player.
   /// Max = 100 , Min = 0
-  void setVolume(int volume) => volume >= 0 && volume <= 100
-      ? invokeJavascript('setVolume($volume)')
-      : throw Exception("Volume should be between 0 and 100");
+  void setVolume(int volume) =>
+      volume >= 0 && volume <= 100
+          ? invokeJavascript('setVolume($volume)')
+          : throw Exception("Volume should be between 0 and 100");
 
   /// Seeks to a specified time in the video.
   ///
@@ -245,12 +233,10 @@ class YoutubePlayerController {
   }
 
   /// Sets the size in pixels of the player.
-  void setSize(Size size) =>
-      invokeJavascript('setSize(${size.width}, ${size.height})');
+  void setSize(Size size) => invokeJavascript('setSize(${size.width}, ${size.height})');
 
   /// Sets the playback speed for the video.
-  void setPlaybackRate(double rate) =>
-      invokeJavascript('setPlaybackRate($rate)');
+  void setPlaybackRate(double rate) => invokeJavascript('setPlaybackRate($rate)');
 
   /// This function indicates whether the video player should continuously play a playlist
   /// or if it should stop playing after the last video in the playlist ends.
@@ -281,17 +267,17 @@ class YoutubePlayerController {
 
   /// Resets the value of [YoutubePlayerController].
   void reset() => add(
-        _value.copyWith(
-          isReady: false,
-          isFullScreen: false,
-          playerState: PlayerState.unknown,
-          hasPlayed: false,
-          position: Duration.zero,
-          buffered: 0.0,
-          error: YoutubeError.none,
-          metaData: const YoutubeMetaData(),
-        ),
-      );
+    _value.copyWith(
+      isReady: false,
+      isFullScreen: false,
+      playerState: PlayerState.unknown,
+      hasPlayed: false,
+      position: Duration.zero,
+      buffered: 0.0,
+      error: YoutubeError.none,
+      metaData: const YoutubeMetaData(),
+    ),
+  );
 
   /// Converts fully qualified YouTube Url to video id.
   ///
@@ -316,11 +302,7 @@ class YoutubePlayerController {
   ///
   /// If [webp] is true, webp version of the thumbnail will be retrieved,
   /// Otherwise a JPG thumbnail.
-  static String getThumbnail({
-    required String videoId,
-    String quality = ThumbnailQuality.standard,
-    bool webp = true,
-  }) {
+  static String getThumbnail({required String videoId, String quality = ThumbnailQuality.standard, bool webp = true}) {
     return webp
         ? 'https://i3.ytimg.com/vi_webp/$videoId/$quality.webp'
         : 'https://i3.ytimg.com/vi/$videoId/$quality.jpg';
